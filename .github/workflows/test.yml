@@ -18,14 +18,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v3
-      - name: Setup Go ${{ matrix.go-version }}
+      - name: Setup Go ${{ matrix.go }}
         uses: actions/setup-go@v3
         with:
           go-version: ${{ matrix.go }}
 
-      - name: Build Go ${{ matrix.go-version }}
+      - name: Build Go ${{ matrix.go }}
         run: go build -v ./...
-      - name: Test Go ${{ matrix.go-version }}
+      - name: Test Go ${{ matrix.go }}
         run: go test  ./... -v
 
   lint:
@@ -36,5 +36,5 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v3
         with:
-          version: latest
+          version: v1.55.2
 
