@@ -2,6 +2,7 @@
 package client
 
 import (
+	"crypto/rsa"
 	"fmt"
 	"slices"
 	"strconv"
@@ -50,7 +51,7 @@ type ClientInterface interface {
 	FetchEmployeeByID(employeeID uuid.UUID) (*models.FetchEmployeeByIDResponse, error)
 	FetchUserOAuthTokens(userID uuid.UUID) (*models.SocialLoginTokensResponse, error)
 	FetchFreshTokenFromProvider(userID uuid.UUID, provider models.SocialLoginTokenProvider) (*models.SocialLoginToken, error)
-	
+
 	// Step Up MFA
 	VerifyStepUpGrant(params models.VerifyStepUpGrantRequest) (*models.StepUpMfaVerifyGrantResponse, error)
 	VerifyStepUpTotpChallenge(params models.VerifyTotpChallengeRequest) (*models.StepUpMfaVerifyTotpResponse, error)
@@ -99,7 +100,7 @@ type ClientInterface interface {
 	FetchAPIKeyUsage(params models.FetchAPIKeyUsageParams) (*models.APIKeyUsage, error)
 	ImportAPIKey(params models.APIKeyImportParams) (*models.APIKeyImportedNew, error)
 	ValidateImportedAPIKey(apiKeyToken string) (*models.APIKeyValidation, error)
-	
+
 	// scim endpoints
 	FetchOrgScimGroups(params models.FetchOrgScimGroupsRequest) (*models.ScimGroupResultPage, error)
 	FetchScimGroup(params models.FetchScimGroupRequest) (*models.ScimGroup, error)
@@ -198,9 +199,19 @@ func InitBaseAuth(authURL string, integrationAPIKey string, tokenVerificationMet
 			return nil, fmt.Errorf("Error converting a PEM string to an RSA Public Key: %w", err)
 		}
 
+		var fallbackRSAPublicKey *rsa.PublicKey
+
+		if tokenVerificationMetadataInput.FallbackVerifierKey != nil {
+			fallbackRSAPublicKey, err = validationHelper.ConvertPEMStringToRSAPublicKey(*tokenVerificationMetadataInput.FallbackVerifierKey)
+			if err != nil {
+				return nil, fmt.Errorf("Error converting a PEM string to an RSA Public Key: %w", err)
+			}
+		}
+
 		tokenVerificationMetadata = &models.TokenVerificationMetadata{
-			VerifierKey: *rsaPublicKey,
-			Issuer:      tokenVerificationMetadataInput.Issuer,
+			VerifierKey:         *rsaPublicKey,
+			Issuer:              tokenVerificationMetadataInput.Issuer,
+			FallbackVerifierKey: fallbackRSAPublicKey,
 		}
 	}
 
@@ -2448,7 +2459,7 @@ func (o *Client) FetchOrgScimGroups(params models.FetchOrgScimGroupsRequest) (*m
 
 func (o *Client) FetchScimGroup(params models.FetchScimGroupRequest) (*models.ScimGroup, error) {
 	urlPostfix := fmt.Sprintf("scim/%s/groups/%s", params.OrgID, params.GroupID)
-	
+
 	queryParams := url.Values{}
 
 	if params.MembersPageNumber != nil {
