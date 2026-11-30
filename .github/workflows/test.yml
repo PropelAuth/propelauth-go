@@ -13,19 +13,19 @@ jobs:
   unittest:
     strategy:
       matrix:
-        go-version: [1.17, 1.18, 1.19, 1.20]
+        go-version: [1.20, 1.27]
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v3
-      - name: Setup Go ${{ matrix.go }}
+      - name: Setup Go ${{ matrix.go-version }}
         uses: actions/setup-go@v3
         with:
-          go-version: ${{ matrix.go }}
+          go-version: ${{ matrix.go-version }}
 
-      - name: Build Go ${{ matrix.go }}
+      - name: Build Go ${{ matrix.go-version }}
         run: go build -v ./...
-      - name: Test Go ${{ matrix.go }}
+      - name: Test Go ${{ matrix.go-version }}
         run: go test  ./... -v
 
   lint:
