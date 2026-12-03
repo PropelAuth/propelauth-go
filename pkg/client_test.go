@@ -2,6 +2,7 @@ package client_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	propelauth "github.com/propelauth/propelauth-go/pkg"
@@ -384,6 +385,117 @@ func TestValidations(t *testing.T) {
 		_, err = client.GetUser(authHeader)
 		if err == nil {
 			t.Errorf("GetUser should have returned an error about decoding the token")
+		}
+	})
+}
+
+func TestFallbackVerifierKey(t *testing.T) {
+	// setup common test data
+
+	primaryPrivateKey, primaryPublicKey := testHelpers.GenerateRSAKeys()
+	fallbackPrivateKey, fallbackPublicKey := testHelpers.GenerateRSAKeys()
+	unrelatedPrivateKey, _ := testHelpers.GenerateRSAKeys()
+
+	userID := testHelpers.RandomUserID()
+	user := models.UserFromToken{
+		UserID: userID,
+	}
+
+	newClient := func(t *testing.T, fallbackVerifierKey *string) propelauth.ClientInterface {
+		t.Helper()
+
+		tokenVerificationMetadataInput := &models.TokenVerificationMetadataInput{
+			VerifierKey:         primaryPublicKey,
+			Issuer:              "issuertest",
+			FallbackVerifierKey: fallbackVerifierKey,
+		}
+
+		client, err := propelauth.InitBaseAuth("https://auth.example.com", "apikey", tokenVerificationMetadataInput)
+		if err != nil {
+			t.Fatalf("NewClient returned an error, cannot continue this test: %s", err)
+		}
+
+		return client
+	}
+
+	clientWithFallback := newClient(t, &fallbackPublicKey)
+	clientWithoutFallback := newClient(t, nil)
+
+	t.Run("token signed with primary key passes when fallback is configured", func(t *testing.T) {
+		authHeader := fmt.Sprintf("Bearer %s", testHelpers.CreateAccessToken(user, primaryPrivateKey))
+
+		userFromToken, err := clientWithFallback.GetUser(authHeader)
+		if err != nil {
+			t.Fatalf("GetUser returned an error: %s", err)
+		}
+		if userFromToken.UserID != userID {
+			t.Errorf("GetUser returned user ID %s, expected %s", userFromToken.UserID, userID)
+		}
+	})
+
+	t.Run("token signed with fallback key passes when fallback is configured", func(t *testing.T) {
+		authHeader := fmt.Sprintf("Bearer %s", testHelpers.CreateAccessToken(user, fallbackPrivateKey))
+
+		userFromToken, err := clientWithFallback.GetUser(authHeader)
+		if err != nil {
+			t.Fatalf("GetUser returned an error: %s", err)
+		}
+		if userFromToken.UserID != userID {
+			t.Errorf("GetUser returned user ID %s, expected %s", userFromToken.UserID, userID)
+		}
+		if userFromToken.LoginMethod == nil || userFromToken.LoginMethod.LoginMethod != "unknown" {
+			t.Errorf("GetUser should have defaulted the login method to unknown, got %+v", userFromToken.LoginMethod)
+		}
+	})
+
+	t.Run("token signed with neither key fails with invalid signature", func(t *testing.T) {
+		authHeader := fmt.Sprintf("Bearer %s", testHelpers.CreateAccessToken(user, unrelatedPrivateKey))
+
+		_, err := clientWithFallback.GetUser(authHeader)
+		if err == nil {
+			t.Fatalf("GetUser should have returned an error about the token signature")
+		}
+		if !strings.Contains(err.Error(), "invalid token signature") {
+			t.Errorf("GetUser returned an unexpected error: %s", err)
+		}
+	})
+
+	t.Run("token signed with fallback key fails when no fallback is configured", func(t *testing.T) {
+		authHeader := fmt.Sprintf("Bearer %s", testHelpers.CreateAccessToken(user, fallbackPrivateKey))
+
+		_, err := clientWithoutFallback.GetUser(authHeader)
+		if err == nil {
+			t.Fatalf("GetUser should have returned an error about the token signature")
+		}
+		if !strings.Contains(err.Error(), "invalid token signature") {
+			t.Errorf("GetUser returned an unexpected error: %s", err)
+		}
+	})
+
+	t.Run("expired token signed with fallback key fails as expired", func(t *testing.T) {
+		authHeader := fmt.Sprintf("Bearer %s", testHelpers.CreateExpiredAccessToken(user, fallbackPrivateKey))
+
+		_, err := clientWithFallback.GetUser(authHeader)
+		if err == nil {
+			t.Fatalf("GetUser should have returned an error about the token being expired")
+		}
+		if !strings.Contains(err.Error(), "expired token") {
+			t.Errorf("GetUser returned an unexpected error: %s", err)
+		}
+	})
+
+	t.Run("init fails with an invalid fallback key", func(t *testing.T) {
+		invalidFallbackKey := "not a pem string"
+
+		tokenVerificationMetadataInput := &models.TokenVerificationMetadataInput{
+			VerifierKey:         primaryPublicKey,
+			Issuer:              "issuertest",
+			FallbackVerifierKey: &invalidFallbackKey,
+		}
+
+		_, err := propelauth.InitBaseAuth("https://auth.example.com", "apikey", tokenVerificationMetadataInput)
+		if err == nil {
+			t.Errorf("NewClient should have returned an error about the fallback key, but did not")
 		}
 	})
 }

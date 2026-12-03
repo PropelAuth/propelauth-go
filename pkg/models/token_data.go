@@ -34,8 +34,9 @@ type AccessTokenData struct {
 
 // TokenVerificationMetadataInput is a public key type the user can pass in to initialize the client. The public key is a string.
 type TokenVerificationMetadataInput struct {
-	VerifierKey string
-	Issuer      string
+	VerifierKey         string
+	Issuer              string
+	FallbackVerifierKey *string
 }
 
 // AuthTokenVerificationMetadataResponse is the response from the auth server when getting the public key.
@@ -45,8 +46,9 @@ type AuthTokenVerificationMetadataResponse struct {
 
 // TokenVerificationMetadata is the public key type we use internally.
 type TokenVerificationMetadata struct {
-	VerifierKey rsa.PublicKey
-	Issuer      string
+	VerifierKey         rsa.PublicKey
+	Issuer              string
+	FallbackVerifierKey *rsa.PublicKey
 }
 
 // Data from token

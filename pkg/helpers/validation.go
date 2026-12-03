@@ -26,19 +26,12 @@ type ValidationHelper struct{}
 // ValidateAccessTokenAndGetUser validates the access token and returns the user data. Instead of using this
 // directly, look at client.GetUser(authHeader) instead.
 func (o *ValidationHelper) ValidateAccessTokenAndGetUser(accessToken string, tokenVerificationMetadata models.TokenVerificationMetadata) (*models.UserFromToken, error) {
-	userFromToken := &models.UserFromToken{}
+	userFromToken, token, err := parseAccessToken(accessToken, &tokenVerificationMetadata.VerifierKey, tokenVerificationMetadata.Issuer)
 
-	token, err := jwt.ParseWithClaims(accessToken, userFromToken, func(token *jwt.Token) (interface{}, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok {
-			return nil, fmt.Errorf("Error decoding JWT: Unexpected signing method: %v", token.Header["alg"])
-		}
-
-		return &tokenVerificationMetadata.VerifierKey, nil
-	},
-		jwt.WithIssuer(tokenVerificationMetadata.Issuer),
-		jwt.WithValidMethods([]string{"RS256"}),
-		jwt.WithExpirationRequired(),
-	)
+	// during key rotation, the token may have been signed with the fallback key instead
+	if errors.Is(err, jwt.ErrTokenSignatureInvalid) && tokenVerificationMetadata.FallbackVerifierKey != nil {
+		userFromToken, token, err = parseAccessToken(accessToken, tokenVerificationMetadata.FallbackVerifierKey, tokenVerificationMetadata.Issuer)
+	}
 
 	// friendly error messages
 	if errors.Is(err, jwt.ErrTokenMalformed) {
@@ -65,6 +58,26 @@ func (o *ValidationHelper) ValidateAccessTokenAndGetUser(accessToken string, tok
 	}
 
 	return userFromTokenWithActiveOrg, nil
+}
+
+// parseAccessToken parses and verifies the access token against a single verifier key. A fresh claims struct is
+// used on each call, since jwt.ParseWithClaims populates the claims before checking the signature.
+func parseAccessToken(accessToken string, verifierKey *rsa.PublicKey, issuer string) (*models.UserFromToken, *jwt.Token, error) {
+	userFromToken := &models.UserFromToken{}
+
+	token, err := jwt.ParseWithClaims(accessToken, userFromToken, func(token *jwt.Token) (interface{}, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok {
+			return nil, fmt.Errorf("Error decoding JWT: Unexpected signing method: %v", token.Header["alg"])
+		}
+
+		return verifierKey, nil
+	},
+		jwt.WithIssuer(issuer),
+		jwt.WithValidMethods([]string{"RS256"}),
+		jwt.WithExpirationRequired(),
+	)
+
+	return userFromToken, token, err
 }
 
 func AssignActiveOrg(userFromToken *models.UserFromToken) *models.UserFromToken {
