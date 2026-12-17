@@ -24,9 +24,10 @@ type OrgCompleteMetadata struct {
 	MaxUsers                    *int                   `json:"max_users"`
 	LegacyOrgId                 *string                `json:"legacy_org_id"`
 	CustomRoleMappingName       string                 `json:"custom_role_mapping_name"`
-	PasswordRotationEnabled     bool                  `json:"password_rotation_enabled"`
-	PasswordRotationHistorySize int                   `json:"password_rotation_history_size"`
-	PasswordRotationPeriod      int                   `json:"password_rotation_period"`
+	PasswordRotationEnabled     bool                   `json:"password_rotation_enabled"`
+	PasswordRotationHistorySize int                    `json:"password_rotation_history_size"`
+	PasswordRotationPeriod      int                    `json:"password_rotation_period"`
+	Require2faBy                *int                   `json:"require_2fa_by"`
 }
 
 // OrgMetadata has the information about the organziation.
@@ -39,6 +40,7 @@ type OrgMetadata struct {
 	LegacyOrgId           *string                `json:"legacy_org_id"`
 	CustomRoleMappingName string                 `json:"custom_role_mapping_name"`
 	CreatedAt             *int                   `json:"created_at"`
+	Require2faBy          *int                   `json:"require_2fa_by"`
 }
 
 // OrgList is a paged list of organizations. The actual fetched organizations are in the Orgs field, and the
